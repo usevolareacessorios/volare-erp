@@ -168,7 +168,7 @@ export async function previewCampaignHtml(data: CampaignInput) {
 export async function sendTestEmail(data: CampaignInput, to: string) {
   if (!isEmailConfigured()) return { error: "Resend ainda não configurado (faltam RESEND_API_KEY e EMAIL_FROM)" }
   if (!z.string().email().safeParse(to.trim()).success) return { error: "Email de teste inválido" }
-  const parsed = campaignSchema.safeParse(data)
+  const parsed = campaignSchema.safeParse({ ...data, name: data.name || "Teste" })
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Verifique os campos" }
   try {
     await sendEmail({
