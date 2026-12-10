@@ -13,10 +13,16 @@ const ROLE_ROUTES: Record<string, string[]> = {
   "/inventory": ["ADMIN", "MANAGER"],
   "/pos": ["ADMIN", "MANAGER", "SALES"],
   "/customers": ["ADMIN", "MANAGER", "SALES"],
+  "/emails": ["ADMIN", "MANAGER"],
   "/sales": ["ADMIN", "MANAGER", "SALES", "FINANCE"],
 }
 
+// Páginas abertas para quem não tem login (ex.: link de descadastro nos emails)
+const OPEN_ROUTES = ["/descadastrar"]
+
 export async function proxy(request: NextRequest) {
+  if (OPEN_ROUTES.includes(request.nextUrl.pathname)) return NextResponse.next()
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(

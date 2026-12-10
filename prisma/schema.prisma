@@ -269,6 +269,7 @@ model Customer {
   notes          String?
   active         Boolean   @default(true)
   isVip          Boolean   @default(false) @map("is_vip")
+  emailOptOut    Boolean   @default(false) @map("email_opt_out")
   cashback       Decimal   @default(0) @db.Decimal(10, 2)
   points         Int       @default(0)
   lastPurchaseAt DateTime? @map("last_purchase_at")
@@ -280,6 +281,7 @@ model Customer {
   specialDates  SpecialDate[]
   warranties    Warranty[]
   serviceOrders ServiceOrder[]
+  emailSends    EmailSend[]
 
   @@map("customers")
 }
@@ -719,4 +721,56 @@ model Commission {
   seller Profile @relation(fields: [sellerId], references: [id])
 
   @@map("commissions")
+}
+
+// ─────────────────────────────────────────────
+// EMAIL MARKETING (Campanhas)
+// ─────────────────────────────────────────────
+
+enum EmailCampaignStatus {
+  DRAFT
+  SENDING
+  SENT
+  FAILED
+}
+
+model EmailCampaign {
+  id         String              @id @default(cuid())
+  name       String
+  subject    String
+  preheader  String?
+  heading    String?
+  body       String
+  imageUrl   String?             @map("image_url")
+  ctaText    String?             @map("cta_text")
+  ctaUrl     String?             @map("cta_url")
+  // Filtro de público: { vipOnly, birthdayMonth, city, boughtWithinDays, notBoughtForDays }
+  audience   Json                @default("{}")
+  status     EmailCampaignStatus @default(DRAFT)
+  sentAt     DateTime?           @map("sent_at")
+  sentCount  Int                 @default(0) @map("sent_count")
+  failCount  Int                 @default(0) @map("fail_count")
+  createdAt  DateTime            @default(now()) @map("created_at")
+  updatedAt  DateTime            @updatedAt @map("updated_at")
+
+  sends EmailSend[]
+
+  @@map("email_campaigns")
+}
+
+model EmailSend {
+  id         String   @id @default(cuid())
+  campaignId String   @map("campaign_id")
+  customerId String?  @map("customer_id")
+  email      String
+  resendId   String?  @map("resend_id")
+  status     String   @default("sent") // sent | failed
+  error      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  campaign EmailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customer Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([campaignId])
+  @@map("email_sends")
 }

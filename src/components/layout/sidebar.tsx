@@ -25,6 +25,7 @@ import {
   FileText,
   LineChart,
   Plug,
+  Mail,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { createClient } from "@/lib/supabase/client"
@@ -63,6 +64,7 @@ const navGroups = [
       { href: "/sales", label: "Vendas", icon: ShoppingBag },
       { href: "/orders", label: "Orçamentos & Pedidos", icon: FileText },
       { href: "/customers", label: "Clientes", icon: Users },
+      { href: "/emails", label: "Email marketing", icon: Mail },
       { href: "/commissions", label: "Comissões", icon: TrendingUp },
     ],
   },
