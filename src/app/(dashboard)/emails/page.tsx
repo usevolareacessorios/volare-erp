@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { connection } from "next/server"
 import { Header } from "@/components/layout/header"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -9,6 +10,7 @@ import { CAMPAIGN_STATUS as STATUS } from "@/lib/email/status"
 import { Plus, Mail, AlertTriangle } from "lucide-react"
 
 export default async function EmailsPage() {
+  await connection() // sempre ler dados e config na hora (não pré-renderizar)
   const [campaigns, stats] = await Promise.all([getCampaigns(), getEmailStats()])
 
   return (

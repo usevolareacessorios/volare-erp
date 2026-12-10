@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { connection } from "next/server"
 import { Header } from "@/components/layout/header"
 import { CampaignEditor } from "@/components/emails/campaign-editor"
 import { getAudienceOptions, getEmailStats } from "@/lib/actions/email-campaigns"
@@ -7,6 +8,7 @@ import { ChevronLeft } from "lucide-react"
 export const maxDuration = 300
 
 export default async function NewCampaignPage() {
+  await connection() // sempre ler dados e config na hora (não pré-renderizar)
   const [{ cities }, { configured }] = await Promise.all([getAudienceOptions(), getEmailStats()])
   return (
     <div className="flex flex-col flex-1">
