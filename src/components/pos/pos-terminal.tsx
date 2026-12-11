@@ -117,7 +117,6 @@ export function PosTerminal() {
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === product.id)
       if (existing) {
-        if (existing.quantity >= product.currentStock) return prev
         return prev.map((i) => i.productId === product.id ? { ...i, quantity: i.quantity + 1 } : i)
       }
       return [...prev, { productId: product.id, name: product.name, sku: product.sku, unitPrice: price, quantity: 1, discount: 0, stock: product.currentStock }]
@@ -130,7 +129,7 @@ export function PosTerminal() {
   function updateQty(productId: string, delta: number) {
     setCart((prev) => prev.map((i) => {
       if (i.productId !== productId) return i
-      const newQty = Math.max(1, Math.min(i.stock, i.quantity + delta))
+      const newQty = Math.max(1, i.quantity + delta)
       return { ...i, quantity: newQty }
     }))
   }
@@ -298,7 +297,7 @@ export function PosTerminal() {
                   <Minus className="w-3 h-3" />
                 </button>
                 <span className="w-8 text-center text-sm font-medium">{item.quantity}</span>
-                <button onClick={() => updateQty(item.productId, 1)} disabled={item.quantity >= item.stock} className="w-7 h-7 rounded-lg border border-input flex items-center justify-center hover:bg-muted disabled:opacity-40">
+                <button onClick={() => updateQty(item.productId, 1)} className="w-7 h-7 rounded-lg border border-input flex items-center justify-center hover:bg-muted disabled:opacity-40">
                   <Plus className="w-3 h-3" />
                 </button>
               </div>
@@ -306,6 +305,9 @@ export function PosTerminal() {
               <div className="text-right shrink-0 w-20">
                 <p className="text-sm font-semibold">{formatCurrency(item.unitPrice * item.quantity - item.discount)}</p>
                 <p className="text-xs text-muted-foreground">{formatCurrency(item.unitPrice)} / un</p>
+                {item.quantity > item.stock && (
+                  <p className="text-[10px] text-amber-600">Estoque: {item.stock}</p>
+                )}
               </div>
 
               <button onClick={() => removeItem(item.productId)} className="text-muted-foreground hover:text-destructive transition-colors ml-1">
