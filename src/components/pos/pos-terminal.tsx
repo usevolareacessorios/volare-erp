@@ -92,7 +92,7 @@ export function PosTerminal() {
   // Carrinho
   const [cart, setCart] = useState<CartItem[]>([])
   const [cartDiscountInput, setCartDiscountInput] = useState(0)
-  const [cartDiscountMode, setCartDiscountMode] = useState<DiscountMode>("R$")
+  const [cartDiscountMode, setCartDiscountMode] = useState<DiscountMode>("%")
   const [freight, setFreight] = useState(0)
   const [notes, setNotes] = useState("")
 
@@ -153,7 +153,7 @@ export function PosTerminal() {
       if (existing) {
         return prev.map((i) => i.productId === product.id ? { ...i, quantity: i.quantity + 1 } : i)
       }
-      return [...prev, { productId: product.id, name: product.name, sku: product.sku, unitPrice: price, quantity: 1, discountInput: 0, discountMode: "R$", stock: product.currentStock }]
+      return [...prev, { productId: product.id, name: product.name, sku: product.sku, unitPrice: price, quantity: 1, discountInput: 0, discountMode: "%", stock: product.currentStock }]
     })
     setProductQuery("")
     setProductResults([])
@@ -234,7 +234,7 @@ export function PosTerminal() {
   }
 
   function newSale() {
-    setCart([]); setCartDiscountInput(0); setCartDiscountMode("R$"); setFreight(0); setNotes("")
+    setCart([]); setCartDiscountInput(0); setCartDiscountMode("%"); setFreight(0); setNotes("")
     setPayments([]); setPayAmount(""); setSelectedCustomer(null)
     setCustomerQuery(""); setStep("cart")
     setCouponCode(""); setCouponDiscount(0); setCouponApplied(null); setCouponError("")
