@@ -21,6 +21,8 @@ interface PaymentEntry {
 
 interface CreateSaleInput {
   customerId?: string | null
+  /** Nome digitado no PDV sem cliente selecionado: usa um cliente com esse nome ou cadastra na hora */
+  newCustomerName?: string | null
   sellerId?: string | null
   items: SaleItem[]
   payments: PaymentEntry[]
@@ -44,6 +46,16 @@ export async function createSale(input: CreateSaleInput) {
   const number = await getNextSaleNumber()
 
   const sale = await prisma.$transaction(async (tx) => {
+    // 0. Cliente digitado mas não selecionado: reaproveita pelo nome ou cadastra
+    const typedName = input.newCustomerName?.trim().replace(/\s+/g, " ")
+    if (!input.customerId && typedName) {
+      const existing = await tx.customer.findFirst({
+        where: { name: { equals: typedName, mode: "insensitive" }, active: true },
+        select: { id: true },
+      })
+      input.customerId = existing?.id ?? (await tx.customer.create({ data: { name: typedName }, select: { id: true } })).id
+    }
+
     // 1. Criar venda
     const sale = await tx.sale.create({
       data: {
@@ -139,6 +151,7 @@ export async function createSale(input: CreateSaleInput) {
   })
 
   revalidatePath("/sales")
+  revalidatePath("/customers")
   revalidatePath("/")
   revalidatePath("/finance")
   return { data: sale }

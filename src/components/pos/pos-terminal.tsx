@@ -201,10 +201,11 @@ export function PosTerminal() {
   }
 
   async function finalizeSale() {
-    if (cart.length === 0 || remaining > 0.01 || customerPending) return
+    if (cart.length === 0 || remaining > 0.01) return
     startTransition(async () => {
       const result = await createSale({
         customerId: selectedCustomer?.id || null,
+        newCustomerName: customerPending ? customerQuery.trim() : null,
         items: cart.map((i) => ({ productId: i.productId, quantity: i.quantity, unitPrice: i.unitPrice, discount: itemDiscount(i) })),
         payments,
         discount: cartDiscount + couponDiscount,
@@ -468,7 +469,7 @@ export function PosTerminal() {
               )}
               {customerPending && (
                 <p className="text-xs text-amber-600 mt-1.5">
-                  Clique no nome na lista para vincular o cliente, cadastre em &quot;Novo cliente&quot; ou apague a busca para vender sem cliente.
+                  Ao finalizar, a venda fica com &quot;{customerQuery.trim()}&quot; (cadastrada agora, se ainda não existir). Para escolher outra pessoa, clique no nome na lista; para vender sem cliente, apague a busca.
                 </p>
               )}
             </div>
@@ -644,7 +645,7 @@ export function PosTerminal() {
           <Button
             className="w-full"
             size="lg"
-            disabled={cart.length === 0 || remaining > 0.01 || customerPending || pending}
+            disabled={cart.length === 0 || remaining > 0.01 || pending}
             onClick={finalizeSale}
           >
             {pending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
