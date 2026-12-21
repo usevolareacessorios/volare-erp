@@ -95,19 +95,19 @@ export function SalesList({ sales }: { sales: Sale[] }) {
         <Card>
           <CardContent className="p-0 divide-y divide-border">
             {filtered.map((sale) => (
-              <div key={sale.id} className="flex items-start justify-between gap-4 p-4">
+              <Link key={sale.id} href={`/sales/${sale.id}`} className="flex items-start justify-between gap-4 p-4 hover:bg-muted/50 transition-colors">
                 <div className="flex items-start gap-3">
                   <div className="w-8 h-8 rounded-full bg-[var(--color-gold-100)] flex items-center justify-center shrink-0 mt-0.5">
                     <ShoppingBag className="w-4 h-4 text-[var(--color-gold-600)]" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold font-mono">#{String(sale.number)}</span>
+                    <p className={cn("text-sm font-semibold", !sale.customer && "text-muted-foreground font-normal italic")}>
+                      {sale.customer?.name ?? "Cliente não informado"}
+                    </p>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <span className="text-xs text-muted-foreground font-mono">#{String(sale.number)}</span>
                       <Badge variant="success" className="text-xs py-0">Concluída</Badge>
                     </div>
-                    {sale.customer && (
-                      <p className="text-xs text-muted-foreground mt-0.5">{sale.customer.name}</p>
-                    )}
                     <div className="flex flex-wrap gap-1 mt-1.5">
                       {sale.items.map((item) => (
                         <span key={item.id} className="text-xs bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
@@ -126,7 +126,7 @@ export function SalesList({ sales }: { sales: Sale[] }) {
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">{formatDateTime(sale.createdAt)}</p>
                 </div>
-              </div>
+              </Link>
             ))}
           </CardContent>
         </Card>

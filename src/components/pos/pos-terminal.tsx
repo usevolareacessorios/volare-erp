@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { searchProducts, searchCustomers, createSale } from "@/lib/actions/sales"
 import { validateCoupon } from "@/lib/actions/coupons"
-import { formatCurrency } from "@/lib/utils"
+import { formatCurrency, moneyInput, parseMoney } from "@/lib/utils"
 import {
   Search, Plus, Minus, Trash2, User, X, UserPlus,
   CreditCard, Banknote, QrCode, ShoppingBag, CheckCircle, Loader2, Ticket,
@@ -25,7 +25,37 @@ type Customer = { id: string; name: string; phone: string | null; whatsapp: stri
 
 type CartItem = {
   productId: string; name: string; sku: string
-  unitPrice: number; quantity: number; discount: number; stock: number
+  unitPrice: number; quantity: number; stock: number
+  discountInput: number; discountMode: DiscountMode
+}
+
+type DiscountMode = "R$" | "%"
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Converte o valor digitado (R$ ou %) em reais, limitado à base. */
+function discountAmount(input: number, mode: DiscountMode, base: number) {
+  const raw = mode === "%" ? base * Math.min(100, input) / 100 : input
+  return round2(Math.min(Math.max(0, raw), Math.max(0, base)))
+}
+
+const itemDiscount = (i: CartItem) => discountAmount(i.discountInput, i.discountMode, i.unitPrice * i.quantity)
+
+function DiscountModeToggle({ mode, onChange, className = "" }: { mode: DiscountMode; onChange: (m: DiscountMode) => void; className?: string }) {
+  return (
+    <div className={`inline-flex rounded border border-input overflow-hidden text-xs ${className}`}>
+      {(["R$", "%"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          onClick={() => onChange(m)}
+          className={`px-1.5 ${mode === m ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted"}`}
+        >
+          {m}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 type PaymentMethod = "PIX" | "CASH" | "CREDIT" | "DEBIT" | "OTHER"
@@ -61,7 +91,8 @@ export function PosTerminal() {
 
   // Carrinho
   const [cart, setCart] = useState<CartItem[]>([])
-  const [cartDiscount, setCartDiscount] = useState(0)
+  const [cartDiscountInput, setCartDiscountInput] = useState(0)
+  const [cartDiscountMode, setCartDiscountMode] = useState<DiscountMode>("R$")
   const [freight, setFreight] = useState(0)
   const [notes, setNotes] = useState("")
 
@@ -85,10 +116,13 @@ export function PosTerminal() {
   const [completedSaleNumber, setCompletedSaleNumber] = useState("")
 
   // Cálculos
-  const subtotal = cart.reduce((s, i) => s + i.unitPrice * i.quantity - i.discount, 0)
+  const subtotal = cart.reduce((s, i) => s + i.unitPrice * i.quantity - itemDiscount(i), 0)
+  const cartDiscount = discountAmount(cartDiscountInput, cartDiscountMode, subtotal)
   const total = Math.max(0, subtotal - cartDiscount - couponDiscount + freight)
   const totalPaid = payments.reduce((s, p) => s + p.amount, 0)
   const remaining = total - totalPaid
+  // Nome digitado na busca mas nenhum cliente clicado: a venda sairia sem cliente
+  const customerPending = !selectedCustomer && customerQuery.trim().length > 0
 
   // Busca produto
   useEffect(() => {
@@ -119,7 +153,7 @@ export function PosTerminal() {
       if (existing) {
         return prev.map((i) => i.productId === product.id ? { ...i, quantity: i.quantity + 1 } : i)
       }
-      return [...prev, { productId: product.id, name: product.name, sku: product.sku, unitPrice: price, quantity: 1, discount: 0, stock: product.currentStock }]
+      return [...prev, { productId: product.id, name: product.name, sku: product.sku, unitPrice: price, quantity: 1, discountInput: 0, discountMode: "R$", stock: product.currentStock }]
     })
     setProductQuery("")
     setProductResults([])
@@ -138,12 +172,18 @@ export function PosTerminal() {
     setCart((prev) => prev.filter((i) => i.productId !== productId))
   }
 
-  function updateItemDiscount(productId: string, discount: number) {
-    setCart((prev) => prev.map((i) => i.productId === productId ? { ...i, discount: Math.max(0, discount) } : i))
+  function updateItemDiscount(productId: string, patch: Partial<Pick<CartItem, "discountInput" | "discountMode">>) {
+    setCart((prev) => prev.map((i) => i.productId === productId ? { ...i, ...patch } : i))
+  }
+
+  function updatePaymentAmount(index: number, value: string) {
+    const amount = parseMoney(value)
+    if (amount <= 0) return
+    setPayments((prev) => prev.map((p, j) => j === index ? { ...p, amount } : p))
   }
 
   function addPayment() {
-    const amount = parseFloat(payAmount)
+    const amount = parseMoney(payAmount)
     if (!amount || amount <= 0) return
     setPayments((prev) => [...prev, {
       method: payMethod,
@@ -157,15 +197,15 @@ export function PosTerminal() {
   }
 
   function fillRemaining() {
-    if (remaining > 0) setPayAmount(remaining.toFixed(2))
+    if (remaining > 0) setPayAmount(moneyInput(remaining))
   }
 
   async function finalizeSale() {
-    if (cart.length === 0 || remaining > 0.01) return
+    if (cart.length === 0 || remaining > 0.01 || customerPending) return
     startTransition(async () => {
       const result = await createSale({
         customerId: selectedCustomer?.id || null,
-        items: cart.map((i) => ({ productId: i.productId, quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount })),
+        items: cart.map((i) => ({ productId: i.productId, quantity: i.quantity, unitPrice: i.unitPrice, discount: itemDiscount(i) })),
         payments,
         discount: cartDiscount + couponDiscount,
         freight,
@@ -194,7 +234,7 @@ export function PosTerminal() {
   }
 
   function newSale() {
-    setCart([]); setCartDiscount(0); setFreight(0); setNotes("")
+    setCart([]); setCartDiscountInput(0); setCartDiscountMode("R$"); setFreight(0); setNotes("")
     setPayments([]); setPayAmount(""); setSelectedCustomer(null)
     setCustomerQuery(""); setStep("cart")
     setCouponCode(""); setCouponDiscount(0); setCouponApplied(null); setCouponError("")
@@ -279,16 +319,21 @@ export function PosTerminal() {
                 <p className="text-sm font-medium truncate">{item.name}</p>
                 <p className="text-xs text-muted-foreground font-mono">{item.sku}</p>
                 <div className="flex items-center gap-2 mt-1.5">
-                  <span className="text-xs text-muted-foreground">Desc. R$</span>
+                  <span className="text-xs text-muted-foreground">Desc.</span>
+                  <DiscountModeToggle mode={item.discountMode} onChange={(m) => updateItemDiscount(item.productId, { discountMode: m })} className="h-6" />
                   <input
                     type="number"
                     min="0"
-                    step="0.01"
-                    value={item.discount || ""}
-                    onChange={(e) => updateItemDiscount(item.productId, parseFloat(e.target.value) || 0)}
+                    max={item.discountMode === "%" ? 100 : undefined}
+                    step={item.discountMode === "%" ? "1" : "0.01"}
+                    value={item.discountInput || ""}
+                    onChange={(e) => updateItemDiscount(item.productId, { discountInput: Math.max(0, parseFloat(e.target.value) || 0) })}
                     className="w-20 h-6 text-xs border border-input rounded px-2 bg-transparent"
-                    placeholder="0,00"
+                    placeholder={item.discountMode === "%" ? "0" : "0,00"}
                   />
+                  {item.discountMode === "%" && itemDiscount(item) > 0 && (
+                    <span className="text-xs text-emerald-600">−{formatCurrency(itemDiscount(item))}</span>
+                  )}
                 </div>
               </div>
 
@@ -303,7 +348,7 @@ export function PosTerminal() {
               </div>
 
               <div className="text-right shrink-0 w-20">
-                <p className="text-sm font-semibold">{formatCurrency(item.unitPrice * item.quantity - item.discount)}</p>
+                <p className="text-sm font-semibold">{formatCurrency(item.unitPrice * item.quantity - itemDiscount(item))}</p>
                 <p className="text-xs text-muted-foreground">{formatCurrency(item.unitPrice)} / un</p>
                 {item.quantity > item.stock && (
                   <p className="text-[10px] text-amber-600">Estoque: {item.stock}</p>
@@ -325,13 +370,21 @@ export function PosTerminal() {
               <span>{formatCurrency(subtotal)}</span>
             </div>
             <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">Desconto geral R$</span>
+              <span className="text-muted-foreground flex items-center gap-2">
+                Desconto geral
+                <DiscountModeToggle mode={cartDiscountMode} onChange={setCartDiscountMode} className="h-6" />
+                {cartDiscountMode === "%" && cartDiscount > 0 && (
+                  <span className="text-xs text-emerald-600">−{formatCurrency(cartDiscount)}</span>
+                )}
+              </span>
               <input
-                type="number" min="0" step="0.01"
-                value={cartDiscount || ""}
-                onChange={(e) => setCartDiscount(parseFloat(e.target.value) || 0)}
+                type="number" min="0"
+                max={cartDiscountMode === "%" ? 100 : undefined}
+                step={cartDiscountMode === "%" ? "1" : "0.01"}
+                value={cartDiscountInput || ""}
+                onChange={(e) => setCartDiscountInput(Math.max(0, parseFloat(e.target.value) || 0))}
                 className="w-24 h-7 text-sm border border-input rounded px-2 bg-transparent text-right"
-                placeholder="0,00"
+                placeholder={cartDiscountMode === "%" ? "0" : "0,00"}
               />
             </div>
             {couponApplied && (
@@ -412,6 +465,11 @@ export function PosTerminal() {
                     </button>
                   ))}
                 </div>
+              )}
+              {customerPending && (
+                <p className="text-xs text-amber-600 mt-1.5">
+                  Clique no nome na lista para vincular o cliente, cadastre em &quot;Novo cliente&quot; ou apague a busca para vender sem cliente.
+                </p>
               )}
             </div>
           )}
@@ -505,8 +563,8 @@ export function PosTerminal() {
                 value={payAmount}
                 onChange={(e) => setPayAmount(e.target.value)}
                 placeholder="0,00"
-                type="number"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 className="pl-8 h-8 text-sm"
                 onKeyDown={(e) => e.key === "Enter" && addPayment()}
               />
@@ -532,7 +590,19 @@ export function PosTerminal() {
                     {p.installments > 1 && <span className="text-xs text-muted-foreground">{p.installments}x</span>}
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="font-medium">{formatCurrency(p.amount)}</span>
+                    <div className="relative">
+                      <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">R$</span>
+                      <input
+                        key={`${i}-${p.amount}`}
+                        type="text"
+                        inputMode="decimal"
+                        defaultValue={moneyInput(p.amount)}
+                        onBlur={(e) => updatePaymentAmount(i, e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                        className="w-24 h-7 pl-7 pr-2 text-right text-sm font-medium border border-input rounded-md bg-background"
+                        aria-label="Valor pago"
+                      />
+                    </div>
                     <button onClick={() => setPayments((prev) => prev.filter((_, j) => j !== i))}>
                       <X className="w-3.5 h-3.5 text-muted-foreground hover:text-destructive" />
                     </button>
@@ -574,7 +644,7 @@ export function PosTerminal() {
           <Button
             className="w-full"
             size="lg"
-            disabled={cart.length === 0 || remaining > 0.01 || pending}
+            disabled={cart.length === 0 || remaining > 0.01 || customerPending || pending}
             onClick={finalizeSale}
           >
             {pending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}

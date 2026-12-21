@@ -2,6 +2,8 @@
 
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
+import { createClient } from "@/lib/supabase/server"
+import { applySaleUpdate, type UpdateSaleInput } from "@/lib/update-sale"
 
 interface SaleItem {
   productId: string
@@ -183,4 +185,45 @@ export async function searchCustomers(query: string) {
     select: { id: true, name: true, phone: true, whatsapp: true },
     take: 10,
   })
+}
+
+export async function getSale(id: string) {
+  return prisma.sale.findUnique({
+    where: { id },
+    include: {
+      customer: { select: { id: true, name: true, phone: true, whatsapp: true, email: true } },
+      seller: { select: { name: true } },
+      items: {
+        include: {
+          product: {
+            select: {
+              id: true, name: true, sku: true,
+              images: { where: { isPrimary: true }, take: 1, select: { url: true } },
+            },
+          },
+        },
+      },
+      payments: { orderBy: { createdAt: "asc" } },
+      commission: { select: { amount: true, rate: true, status: true } },
+    },
+  })
+}
+
+export async function updateSale(id: string, input: UpdateSaleInput) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: "Não autenticado" }
+
+  let result: Awaited<ReturnType<typeof applySaleUpdate>>
+  try {
+    result = await applySaleUpdate(prisma, id, input)
+  } catch (e) {
+    console.error("updateSale", e)
+    return { error: "Não foi possível salvar a venda. Nada foi alterado." }
+  }
+  if ("error" in result) return result
+
+  // Venda, estoque, financeiro, comissões, clientes e painel mudam juntos
+  revalidatePath("/", "layout")
+  return result
 }

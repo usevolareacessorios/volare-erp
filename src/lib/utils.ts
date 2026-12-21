@@ -13,6 +13,21 @@ export function formatCurrency(value: number | string | { toString(): string } |
   }).format(num)
 }
 
+/** Lê valores digitados: "1.234,56", "59,5", "59.5" e "1.234" (mil duzentos e trinta e quatro). */
+export function parseMoney(value: string): number {
+  const clean = value.replace(/\s|R\$/g, "")
+  const normalized = clean.includes(",") || /^\d{1,3}(\.\d{3})+$/.test(clean)
+    ? clean.replace(/\./g, "").replace(",", ".")
+    : clean
+  const n = parseFloat(normalized)
+  return Number.isFinite(n) ? n : 0
+}
+
+/** 59.5 -> "59,50", para preencher campos de valor. */
+export function moneyInput(value: number): string {
+  return value.toFixed(2).replace(".", ",")
+}
+
 export function formatDate(date: Date | string | null | undefined): string {
   if (!date) return "—"
   return new Intl.DateTimeFormat("pt-BR").format(new Date(date))
