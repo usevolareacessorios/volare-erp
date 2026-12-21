@@ -62,6 +62,8 @@ export function SaleEditForm({ sale }: { sale: SaleData }) {
     ...p, key: `pay-${n}`, amount: moneyInput(p.amount),
   })))
   const [customer, setCustomer] = useState(sale.customer)
+  const [customerQuery, setCustomerQuery] = useState("")
+  const typedCustomer = customer ? "" : customerQuery.trim()
   const [discount, setDiscount] = useState(sale.discount ? moneyInput(sale.discount) : "")
   const [freight, setFreight] = useState(sale.freight ? moneyInput(sale.freight) : "")
   const [notes, setNotes] = useState(sale.notes)
@@ -103,6 +105,7 @@ export function SaleEditForm({ sale }: { sale: SaleData }) {
         const result = await updateSale(sale.id, {
           updatedAt: sale.updatedAt,
           customerId: customer?.id ?? null,
+          newCustomerName: typedCustomer || null,
           items: items.map((i) => ({
             productId: i.productId,
             quantity: qty(i.quantity),
@@ -225,7 +228,13 @@ export function SaleEditForm({ sale }: { sale: SaleData }) {
                     id: c.id, name: c.name, detail: c.whatsapp || c.phone || "",
                   }))}
                   onSelect={(c) => setCustomer({ id: c.id, name: c.name })}
+                  onQueryChange={setCustomerQuery}
                 />
+              )}
+              {typedCustomer && (
+                <p className="text-xs text-amber-600 mt-1.5">
+                  Ao salvar, a venda fica com &quot;{typedCustomer}&quot; (cadastrada agora, se ainda não existir). Para escolher outra pessoa, clique no nome na lista.
+                </p>
               )}
             </CardContent>
           </Card>
@@ -301,12 +310,14 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
   )
 }
 
-function SearchBox<T extends { id: string; name: string; detail: string }>({ placeholder, search, onSelect }: {
+function SearchBox<T extends { id: string; name: string; detail: string }>({ placeholder, search, onSelect, onQueryChange }: {
   placeholder: string
   search: (query: string) => Promise<T[]>
   onSelect: (result: T) => void
+  onQueryChange?: (query: string) => void
 }) {
-  const [query, setQuery] = useState("")
+  const [query, setQueryState] = useState("")
+  const setQuery = (q: string) => { setQueryState(q); onQueryChange?.(q) }
   const [found, setFound] = useState<{ query: string; results: T[] } | null>(null)
 
   useEffect(() => {

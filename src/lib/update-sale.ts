@@ -4,6 +4,8 @@ export interface UpdateSaleInput {
   /** updatedAt que a tela carregou: impede salvar por cima de outra edição */
   updatedAt: string
   customerId: string | null
+  /** Nome digitado sem cliente selecionado: usa um cliente com esse nome ou cadastra na hora */
+  newCustomerName?: string | null
   items: { productId: string; quantity: number; unitPrice: number; discount: number }[]
   payments: {
     method: "PIX" | "CASH" | "CREDIT" | "DEBIT" | "BOLETO" | "OTHER"
@@ -32,6 +34,16 @@ function validate(input: UpdateSaleInput): string | null {
     if (!Number.isInteger(p.installments) || p.installments < 1) return "Número de parcelas inválido."
   }
   return null
+}
+
+/** Cliente ativo com esse nome (ignora maiúsculas) ou um novo, cadastrado só com o nome. */
+export async function findOrCreateCustomerByName(tx: Prisma.TransactionClient, rawName: string) {
+  const name = rawName.trim().replace(/\s+/g, " ")
+  const existing = await tx.customer.findFirst({
+    where: { name: { equals: name, mode: "insensitive" }, active: true },
+    select: { id: true },
+  })
+  return existing?.id ?? (await tx.customer.create({ data: { name }, select: { id: true } })).id
 }
 
 function sumByProduct(items: { productId: string; quantity: number }[]) {
@@ -78,6 +90,13 @@ export async function applySaleUpdate(prisma: PrismaClient, id: string, input: U
     })
     if (claimed.count === 0) {
       return { error: "Esta venda foi alterada em outra tela ou não está concluída. Recarregue a página." }
+    }
+
+    // Só depois de garantir a venda, para não cadastrar cliente numa edição recusada
+    let customerId = input.customerId
+    if (!customerId && input.newCustomerName?.trim()) {
+      customerId = await findOrCreateCustomerByName(tx, input.newCustomerName)
+      await tx.sale.update({ where: { id }, data: { customerId } })
     }
 
     const sale = await tx.sale.findUniqueOrThrow({
@@ -154,9 +173,9 @@ export async function applySaleUpdate(prisma: PrismaClient, id: string, input: U
       })
     }
 
-    if (previous?.customerId !== input.customerId) {
-      for (const customerId of [previous?.customerId, input.customerId]) {
-        if (customerId) await refreshLastPurchase(tx, customerId)
+    if (previous?.customerId !== customerId) {
+      for (const cid of [previous?.customerId, customerId]) {
+        if (cid) await refreshLastPurchase(tx, cid)
       }
     }
 

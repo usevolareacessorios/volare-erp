@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { createClient } from "@/lib/supabase/server"
-import { applySaleUpdate, type UpdateSaleInput } from "@/lib/update-sale"
+import { applySaleUpdate, findOrCreateCustomerByName, type UpdateSaleInput } from "@/lib/update-sale"
 
 interface SaleItem {
   productId: string
@@ -47,13 +47,8 @@ export async function createSale(input: CreateSaleInput) {
 
   const sale = await prisma.$transaction(async (tx) => {
     // 0. Cliente digitado mas não selecionado: reaproveita pelo nome ou cadastra
-    const typedName = input.newCustomerName?.trim().replace(/\s+/g, " ")
-    if (!input.customerId && typedName) {
-      const existing = await tx.customer.findFirst({
-        where: { name: { equals: typedName, mode: "insensitive" }, active: true },
-        select: { id: true },
-      })
-      input.customerId = existing?.id ?? (await tx.customer.create({ data: { name: typedName }, select: { id: true } })).id
+    if (!input.customerId && input.newCustomerName?.trim()) {
+      input.customerId = await findOrCreateCustomerByName(tx, input.newCustomerName)
     }
 
     // 1. Criar venda
