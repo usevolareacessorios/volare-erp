@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge"
 import { formatCurrency } from "@/lib/utils"
 import { Loader2, Save } from "lucide-react"
 import { ProductImageUploader } from "@/components/products/product-image-uploader"
+import { ProductPhotoPicker, type PendingPhoto } from "@/components/products/product-photo-picker"
 
 interface Lookup { id: string; name: string }
 type ProductImage = { id: string; url: string; isPrimary: boolean; order: number }
@@ -39,10 +40,25 @@ function Field({ label, error, children }: { label: string; error?: string; chil
   )
 }
 
+async function uploadPhoto(productId: string, file: File) {
+  const form = new FormData()
+  form.append("file", file)
+  form.append("productId", productId)
+  try {
+    const res = await fetch("/api/upload-product-image", { method: "POST", body: form })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
 export function ProductForm({ lookups, defaultValues, productId, sku, images = [] }: ProductFormProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [serverError, setServerError] = useState("")
+  const [photos, setPhotos] = useState<PendingPhoto[]>([])
+  // Produto já criado nesta tela, mas com foto pendente: evita cadastrar duas vezes
+  const [createdId, setCreatedId] = useState<string | null>(null)
 
   const {
     register,
@@ -92,8 +108,9 @@ export function ProductForm({ lookups, defaultValues, productId, sku, images = [
   const onSubmit: SubmitHandler<any> = async (data: ProductFormData) => {
     setLoading(true)
     setServerError("")
-    const result = productId
-      ? await updateProduct(productId, data)
+    const existingId = productId ?? createdId
+    const result = existingId
+      ? await updateProduct(existingId, data)
       : await createProduct(data)
 
     if ("error" in result && result.error) {
@@ -101,6 +118,24 @@ export function ProductForm({ lookups, defaultValues, productId, sku, images = [
       setLoading(false)
       return
     }
+
+    if (photos.length > 0 && "data" in result && result.data) {
+      // Uma por vez: a ordem de envio define a ordem e a foto principal
+      const failed: PendingPhoto[] = []
+      for (const photo of photos) {
+        if (!(await uploadPhoto(result.data.id, photo.file))) failed.push(photo)
+      }
+      if (failed.length > 0) {
+        setCreatedId(result.data.id)
+        setPhotos(failed)
+        setServerError(
+          `O produto foi cadastrado, mas ${failed.length === 1 ? "1 foto não foi enviada" : `${failed.length} fotos não foram enviadas`}. Tente enviar de novo ou remova a foto.`
+        )
+        setLoading(false)
+        return
+      }
+    }
+
     router.push("/products")
     router.refresh()
   }
@@ -117,6 +152,7 @@ export function ProductForm({ lookups, defaultValues, productId, sku, images = [
 
         {/* ── ABA 1: INFORMAÇÕES ── */}
         <TabsContent value="info" className="space-y-4">
+          {!productId && <ProductPhotoPicker photos={photos} onChange={setPhotos} disabled={loading} />}
           <Card>
             <CardHeader><CardTitle className="text-sm">Dados gerais</CardTitle></CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -387,7 +423,7 @@ export function ProductForm({ lookups, defaultValues, productId, sku, images = [
             </Badge>
           )}
         </TabsContent>
-        {/* ── ABA 4: FOTOS (edit only) ── */}
+        {/* ── ABA 4: FOTOS (na edição; no cadastro ficam em Informações) ── */}
         {productId && (
           <TabsContent value="photos">
             <ProductImageUploader productId={productId} initialImages={images} />
@@ -400,7 +436,7 @@ export function ProductForm({ lookups, defaultValues, productId, sku, images = [
       <div className="flex items-center gap-3 pt-2">
         <Button type="submit" disabled={loading}>
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          {productId ? "Salvar alterações" : "Cadastrar produto"}
+          {productId || createdId ? "Salvar alterações" : "Cadastrar produto"}
         </Button>
         <Button type="button" variant="ghost" onClick={() => router.back()}>
           Cancelar
