@@ -7,6 +7,7 @@ const PUBLIC_ROUTES = ["/login", "/reset-password"]
 const ROLE_ROUTES: Record<string, string[]> = {
   "/settings/users": ["ADMIN"],
   "/finance": ["ADMIN", "FINANCE"],
+  "/patrocinado": ["ADMIN", "FINANCE"],
   "/purchases": ["ADMIN", "MANAGER"],
   "/suppliers": ["ADMIN", "MANAGER"],
   "/products": ["ADMIN", "MANAGER"],

@@ -26,6 +26,7 @@ import {
   LineChart,
   Plug,
   Mail,
+  Megaphone,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { createClient } from "@/lib/supabase/client"
@@ -74,6 +75,7 @@ const navGroups = [
       { href: "/caixa", label: "Caixa", icon: Banknote },
       { href: "/finance", label: "Financeiro", icon: CreditCard },
       { href: "/dre", label: "DRE & Fluxo de Caixa", icon: LineChart },
+      { href: "/patrocinado", label: "Patrocinado", icon: Megaphone },
     ],
   },
   {
